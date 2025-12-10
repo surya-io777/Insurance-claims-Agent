@@ -1,0 +1,251 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Insurance Claims Assistant</title>
+    <link rel="stylesheet" href="{{ url_for('static', path='/css/styles.css') }}">
+</head>
+<body>
+    <div class="container">
+        <div class="sidebar">
+            <div class="logo-section">
+                <h1>🛡️ Insurance Claims</h1>
+                <p class="subtitle">AI-Powered Claims Processing</p>
+            </div>
+            
+            <div class="user-info">
+                <div class="user-avatar">{{ user.name[0] if user.name else 'A' }}</div>
+                <div class="user-details">
+                    <span class="user-name">{{ user.name if user.name else user.email }}</span>
+                    <span class="user-role">Insurance Agent</span>
+                </div>
+                <a href="/logout" class="logout-btn">Logout</a>
+            </div>
+            
+            <div class="menu">
+                <div class="menu-item active">
+                    <span class="icon">💬</span>
+                    <span>Claims Assistant</span>
+                </div>
+                <div class="menu-item">
+                    <span class="icon">📊</span>
+                    <span>Dashboard</span>
+                </div>
+                <div class="menu-item">
+                    <span class="icon">📋</span>
+                    <span>All Claims</span>
+                </div>
+            </div>
+            
+            <div class="info-box">
+                <h3>💡 Quick Actions</h3>
+                <ul>
+                    <li>Analyze fraud risk for claim</li>
+                    <li>Validate policy coverage</li>
+                    <li>Check claim status</li>
+                    <li>List pending claims</li>
+                    <li>Review customer history</li>
+                </ul>
+            </div>
+            
+            <div class="stats-box">
+                <div class="stat-item">
+                    <span class="stat-value">24</span>
+                    <span class="stat-label">Active Claims</span>
+                </div>
+                <div class="stat-item">
+                    <span class="stat-value">12</span>
+                    <span class="stat-label">Pending Review</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="main-content">
+            <div class="chat-container">
+                <div class="chat-header">
+                    <div class="header-content">
+                        <h2>Claims Processing Assistant</h2>
+                        <p class="header-subtitle">Ask me anything about claims, policies, or fraud detection</p>
+                    </div>
+                    <div class="header-actions">
+                        <button class="action-btn" onclick="clearChat()">🗑️ Clear</button>
+                    </div>
+                </div>
+                
+                <div class="chat-messages" id="chat-messages">
+                    <div class="message system">
+                        <div class="message-avatar">🤖</div>
+                        <div class="message-content">
+                            <p><strong>Welcome to Insurance Claims Assistant!</strong></p>
+                            <p>I'm here to help you process insurance claims efficiently. I can:</p>
+                            <ul>
+                                <li>🔍 Analyze fraud risk for claims</li>
+                                <li>✅ Validate policy coverage</li>
+                                <li>📊 Check claim status and history</li>
+                                <li>📝 List and filter claims</li>
+                            </ul>
+                            <p>How can I assist you today?</p>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="chat-input">
+                    <textarea id="user-input" placeholder="Type your message here... (e.g., 'Check fraud risk for claim CLM-2024-001')" rows="1"></textarea>
+                    <button id="send-button">
+                        <span class="btn-text">Send</span>
+                        <span class="btn-icon">📤</span>
+                    </button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        const chatMessages = document.getElementById('chat-messages');
+        const userInput = document.getElementById('user-input');
+        const sendButton = document.getElementById('send-button');
+        const clientId = Date.now() + Math.random().toString(36).substring(2);
+        const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
+        const ws = new WebSocket(`${protocol}//${window.location.host}/ws/${clientId}`);
+
+        let currentResponseElement = null;
+        let currentResponseContent = '';
+
+        ws.onopen = () => console.log('WebSocket connected');
+
+        ws.onmessage = (event) => {
+            try {
+                const data = JSON.parse(event.data);
+
+                if (data.error) {
+                    removeTypingIndicator();
+                    addMessage('error', data.error);
+                } else if (data.complete || data.response) {
+                    removeTypingIndicator();
+                    const responseText = data.response || data.final_response || currentResponseContent;
+                    if (responseText) {
+                        addMessage('assistant', responseText);
+                    }
+                    currentResponseElement = null;
+                    currentResponseContent = '';
+                } else if (data.status) {
+                    addMessage('system', data.status);
+                }
+
+                chatMessages.scrollTop = chatMessages.scrollHeight;
+            } catch (error) {
+                console.error('Error parsing message:', error);
+                removeTypingIndicator();
+                addMessage('error', 'Error processing response');
+            }
+        };
+
+        ws.onclose = () => {
+            console.log('WebSocket closed');
+            addMessage('system', 'Connection closed. Please refresh to reconnect.');
+        };
+
+        ws.onerror = (error) => {
+            console.error('WebSocket error:', error);
+            addMessage('error', 'Connection error. Please refresh.');
+        };
+
+        sendButton.addEventListener('click', sendMessage);
+        userInput.addEventListener('keydown', (event) => {
+            if (event.key === 'Enter' && !event.shiftKey) {
+                event.preventDefault();
+                sendMessage();
+            }
+        });
+
+        userInput.addEventListener('input', () => {
+            userInput.style.height = 'auto';
+            userInput.style.height = (userInput.scrollHeight) + 'px';
+        });
+
+        function sendMessage() {
+            const message = userInput.value.trim();
+            if (!message) return;
+
+            addMessage('user', message);
+            addTypingIndicator();
+            ws.send(message);
+            userInput.value = '';
+            userInput.style.height = 'auto';
+            currentResponseElement = null;
+            currentResponseContent = '';
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        function addMessage(role, content) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = `message ${role}`;
+
+            const avatarDiv = document.createElement('div');
+            avatarDiv.className = 'message-avatar';
+            avatarDiv.textContent = role === 'user' ? '👤' : role === 'assistant' ? '🤖' : role === 'error' ? '⚠️' : 'ℹ️';
+
+            const contentDiv = document.createElement('div');
+            contentDiv.className = 'message-content';
+            contentDiv.innerHTML = formatContent(content);
+
+            messageDiv.appendChild(avatarDiv);
+            messageDiv.appendChild(contentDiv);
+            chatMessages.appendChild(messageDiv);
+        }
+
+        function formatContent(content) {
+            let formatted = content
+                .replace(/&/g, '&amp;')
+                .replace(/</g, '&lt;')
+                .replace(/>/g, '&gt;')
+                .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
+                .replace(/\*(.*?)\*/g, '<em>$1</em>')
+                .replace(/`([^`]+)`/g, '<code>$1</code>')
+                .replace(/\n\n/g, '<br><br>')
+                .replace(/\n/g, '<br>');
+
+            // Format claim IDs
+            formatted = formatted.replace(/CLM-\d{4}-\d{3}/g, '<span class="claim-id">$&</span>');
+            
+            // Format policy numbers
+            formatted = formatted.replace(/POL-\d{6}/g, '<span class="policy-id">$&</span>');
+            
+            // Format amounts
+            formatted = formatted.replace(/\$[\d,]+(\.\d{2})?/g, '<span class="amount">$&</span>');
+
+            return formatted;
+        }
+
+        function addTypingIndicator() {
+            removeTypingIndicator();
+            const typingDiv = document.createElement('div');
+            typingDiv.className = 'message assistant typing-message';
+            typingDiv.innerHTML = `
+                <div class="message-avatar">🤖</div>
+                <div class="message-content">
+                    <div class="typing-indicator">
+                        <span></span><span></span><span></span>
+                    </div>
+                </div>
+            `;
+            chatMessages.appendChild(typingDiv);
+            chatMessages.scrollTop = chatMessages.scrollHeight;
+        }
+
+        function removeTypingIndicator() {
+            const typingIndicator = document.querySelector('.typing-message');
+            if (typingIndicator) typingIndicator.remove();
+        }
+
+        function clearChat() {
+            const systemMessages = chatMessages.querySelectorAll('.message.system');
+            chatMessages.innerHTML = '';
+            if (systemMessages.length > 0) {
+                chatMessages.appendChild(systemMessages[0].cloneNode(true));
+            }
+        }
+    </script>
+</body>
+</html>

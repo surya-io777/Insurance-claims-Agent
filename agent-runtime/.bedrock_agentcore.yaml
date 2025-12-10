@@ -1,0 +1,30 @@
+default_agent: insurance_claims_agent
+agents:
+  insurance_claims_agent:
+    name: insurance_claims_agent
+    entrypoint: /app/insurance_agent_runtime.py
+    platform: linux/amd64
+    container_runtime: docker
+    aws:
+      execution_role: arn:aws:iam::ACCOUNT_ID:role/InsuranceClaimsAgentRole
+      account: 'ACCOUNT_ID'
+      region: us-east-1
+      ecr_repository: ACCOUNT_ID.dkr.ecr.us-east-1.amazonaws.com/bedrock_agentcore-insurance_claims_agent
+      ecr_auto_create: true
+      network_configuration:
+        network_mode: PUBLIC
+      protocol_configuration:
+        server_protocol: HTTP
+      observability:
+        enabled: true
+        log_level: INFO
+        metrics_enabled: true
+        tracing_enabled: true
+    bedrock_agentcore:
+      agent_id: insurance_claims_agent
+      agent_arn: arn:aws:bedrock-agentcore:us-east-1:ACCOUNT_ID:runtime/insurance_claims_agent
+      memory:
+        type: in_memory
+        max_messages: 50
+    authorizer_configuration: null
+    oauth_configuration: null
